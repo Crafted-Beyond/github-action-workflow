@@ -112,7 +112,13 @@ permissions: {}
 jobs:
   image:
     name: ${{ github.event_name == 'pull_request' && 'Release image only' || (github.event.comment.body == '/combine-deploy' && 'Combine-deploy preview build' || 'PR image only') }}
-    if: github.event_name == 'issue_comment' || github.event_name == 'pull_request'
+    # From a comment, run only for a release, preview or recovery command;
+    # any other comment (bots included) skips at once without a runner.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       (contains(fromJSON('["/major","/minor","/patch","/combine-deploy"]'), github.event.comment.body) ||
+        startsWith(github.event.comment.body, '/recover-release-pr')))
     permissions:
       contents: write
       pull-requests: write

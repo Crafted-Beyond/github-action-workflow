@@ -129,6 +129,9 @@ namespace, foreign ownership, partial state without ownership outputs and held
 locks fail explicitly for recovery. It does not delete another application's
 API or database. Database-owning callers should continue using database cleanup.
 
+Cleanup runs only for a closed PR labelled `combine-deploy` (only those can
+have a preview); keep the label until the PR closes, or the preview stays.
+
 Closing the PR authorizes removal of that temporary preview; it never targets
 the actual environment. No cluster or backend deletion occurs merely by adding
 this workflow. Publish the shared changes before activating caller references.
@@ -546,6 +549,10 @@ default branch, but application infrastructure changes need not be merged to
 preview them.
 
 ### Three separate operations
+
+A comment starts the build only when it is exactly `/major`, `/minor`,
+`/patch` or `/combine-deploy`, or starts with `/recover-release-pr`; any
+other comment skips without taking a runner.
 
 1. **PR image only:** one release label and its matching new command build a SHA
    image. No deployment.

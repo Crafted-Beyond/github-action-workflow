@@ -44,9 +44,12 @@ permissions: {}
 
 jobs:
   cleanup:
+    # Only a PR labelled combine-deploy can have had a preview; other closed
+    # PRs skip without a runner.
     if: >-
       github.event_name == 'pull_request' && github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'combine-deploy')
     runs-on: ${{ fromJSON(inputs.runs_on) }}
     timeout-minutes: 45
     environment: preview
