@@ -36,7 +36,7 @@ on:
         type: string
         default: linux/arm64
       runs_on:
-        description: Runner labels as JSON.
+        description: 'Runner as JSON: "ubuntu-latest", ["self-hosted","linux"], or {"group":"crafted-beyond-private-ci"} for the cluster runner group.'
         type: string
         default: '"ubuntu-latest"'
       allow_preview:

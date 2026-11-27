@@ -75,6 +75,7 @@ on:
         type: string
         default: main
       runs_on:
+        description: 'Runner as JSON: "ubuntu-latest", ["self-hosted","linux"], or {"group":"crafted-beyond-private-ci"} for the cluster runner group.'
         type: string
         default: '"ubuntu-latest"'
     secrets:

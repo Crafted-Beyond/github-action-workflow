@@ -36,10 +36,11 @@ on:
         type: string
         default: linux/arm64
       build_runs_on:
+        description: 'Runner as JSON: "ubuntu-latest", ["self-hosted","linux"], or {"group":"crafted-beyond-private-ci"} for the cluster runner group.'
         type: string
         default: '"ubuntu-latest"'
       deploy_runs_on:
-        description: Runner as JSON; GitHub-hosted Ubuntu by default.
+        description: 'Runner as JSON: "ubuntu-latest", ["self-hosted","linux"], or {"group":"crafted-beyond-private-ci"} for the cluster runner group.'
         type: string
         default: '"ubuntu-latest"'
       kubectl_version:

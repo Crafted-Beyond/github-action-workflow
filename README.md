@@ -2,6 +2,22 @@
 
 GitHub Actions workflow repository.
 
+### Choosing the runner
+
+Every reusable workflow takes its runner as a JSON input (`runs_on`; in
+combine-workflow `build_runs_on` and `deploy_runs_on`). The default
+`"ubuntu-latest"` matches both GitHub-hosted runners and the cluster scale set
+of that name, and GitHub may pick either. To use only the cluster runners,
+pass the runner group:
+
+```yaml
+    with:
+      runs_on: '{"group":"crafted-beyond-private-ci"}'
+```
+
+The calling repository must be in that group's repository list, or the job
+waits for a runner.
+
 ## Reusable Ansible deployment
 
 `.github/workflows/ansible-deploy.yml` centralizes Ansible runner setup,
@@ -360,7 +376,7 @@ the next version and publish the fix commit.
 | `context` | `.` | Build context relative to the application repository |
 | `dockerfile` | `Dockerfile` | Dockerfile relative to the application repository |
 | `platforms` | `linux/arm64` | Raspberry Pi aarch64; optionally `linux/amd64,linux/arm64` for both architectures |
-| `runs_on` | `"ubuntu-latest"` | Runner labels expressed as JSON |
+| `runs_on` | `"ubuntu-latest"` | Runner as JSON: labels, or `{"group":"crafted-beyond-private-ci"}` for the cluster runner group |
 
 Pass `GH_TOKEN` for GitHub API operations and repository checkouts, plus
 `registry_username` and `registry_password` as Actions secrets. For Docker
@@ -624,7 +640,7 @@ images from cleanup. Label removal alone does not trigger cleanup.
 | --- | --- |
 | `image` | Existing registry namespace/repository |
 | `state_repository` / `state_ref` | Existing **private** Git repository/branch for state |
-| `deploy_runs_on` | Runner as JSON; default `"ubuntu-latest"` |
+| `deploy_runs_on` | Runner as JSON; default `"ubuntu-latest"`; `{"group":"crafted-beyond-private-ci"}` for the cluster runner group |
 | `kubectl_version` | Installed kubectl version; default `v1.34.0`, must be within one minor of K3s |
 | `infrastructure_repository` / `infrastructure_ref` | Infrastructure source; same-repository previews use the image SHA, otherwise the configured ref (default shared Terraform repository at `main`) |
 | `preview_sha` | Optional authorized prerequisite PR commit; fail if the PR head changed before image preparation |
@@ -1002,7 +1018,7 @@ jobs:
 | `working_directory` | `.` | Folder with the `.tf` files |
 | `var_file` | none | Optional `-var-file` |
 | `tofu_version` | `latest` | OpenTofu version |
-| `runs_on` | `"ubuntu-latest"` | Runner labels as JSON |
+| `runs_on` | `"ubuntu-latest"` | Runner as JSON: labels, or `{"group":"crafted-beyond-private-ci"}` for the cluster runner group |
 | `comment_on_pr` | `true` | Post the plan on pull requests |
 | `action` | `apply` | `plan` runs Terraform Plan only and never applies. `apply` runs Terraform Plan, then Terraform Apply |
 | `apply_branch` | `main` | Only this branch may apply |
