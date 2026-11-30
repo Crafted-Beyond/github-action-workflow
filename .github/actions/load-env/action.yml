@@ -22,6 +22,14 @@ runs:
             echo "::error::Invalid environment variable name in tofu_env."
             exit 1
           fi
-          echo "::add-mask::$value"
+          # true and false are flags, never secrets. Masking them would also
+          # hide every job output that contains the word (a plan's
+          # has_changes=true is then dropped as a possible secret and the apply
+          # job is skipped: Database Deploy with relocation_approved ticked,
+          # 30 Nov 2026).
+          case "$value" in
+            true|false|"") ;;
+            *) echo "::add-mask::$value" ;;
+          esac
           { echo "$key<<__TOFU_ENV_EOF__"; echo "$value"; echo "__TOFU_ENV_EOF__"; } >> "$GITHUB_ENV"
         done <<< "$TOFU_ENV"
