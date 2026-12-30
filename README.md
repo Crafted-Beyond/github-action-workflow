@@ -41,29 +41,31 @@ repository through its Actions settings.
 
 ### Standalone OpenTofu stack destruction
 
-The reusable `tofu.yml` workflow supports `destroy-plan` and `destroy` in
-addition to `plan` and `apply`. A caller must explicitly expose and pass these
-choices and `destroy_confirmation`; existing callers are not automatically
-given a destroy button.
+The reusable `tofu.yml` workflow supports `destroy` alongside `plan` and
+`apply`. Callers must explicitly expose and pass `destroy` and
+`destroy_confirmation`. To use it:
 
-1. Manually run `destroy-plan` from the configured apply branch. Review its
-   complete plan and confirm the selected state path and environment. It does
-   not apply changes or push state.
-2. To proceed, manually run `destroy` from that branch and enter the **exact**
-   state path including its environment in `destroy_confirmation`. This plans
-   destruction again, then applies a freshly generated destroy plan in the
-   environment job, subject to that GitHub environment's configured protection
-   rules. Configure required reviewers on the environment if human approval is
-   required; specifying an environment alone does not enable approval.
+1. Configure the caller repository's GitHub environment with required
+   reviewers and preferably disable administrator bypass. Ensure its plan supports
+   required environment reviewers and the workflow's `GH_TOKEN` can read
+   environment configuration and Actions review history.
+2. Manually run `destroy` from the apply branch, entering the **exact** state
+   path including its environment in `destroy_confirmation`.
+3. Review the destroy-plan job summary, then approve the pending environment
+   deployment. The job checks the required-reviewer rule and recorded approval,
+   verifies the state and plan fingerprints, and applies that same saved plan.
+   Missing protection, approval, state, or an API access failure fails closed.
+   If state changes, start a new run. Re-runs of destroy are refused to avoid
+   reusing an earlier approval. Do not have other jobs in the same run target
+   the same environment: review history is scoped to the run and environment,
+   not an individual job.
 
-Both operations require a named environment and an existing state file; pull
-requests and other events cannot invoke them. `destroy` affects the entire
-selected state, not just one resource. Provider lifecycle protections still
-apply. A destroy plan from an earlier run is not saved or enforced, and the
-plan is regenerated **after** environment approval, so it can differ from the
-reviewed plan. Recheck state and changes before proceeding. The Git-backed
-state has no cross-workflow reservation: avoid concurrent changes to the same
-state, including from other workflows or repositories.
+The saved plan may contain secrets. It is stored for one day as an Actions
+artifact, accessible to people who can read the workflow run. Limit repository
+and artifact access accordingly. The operation targets the entire state; provider
+lifecycle protections still apply. Git-backed state has no cross-workflow
+reservation: do not run concurrent changes to the same state, including from
+other workflows or repositories.
 
 The GitHub infrastructure caller targets `github-terraform-resource/prod`;
 it includes repositories, teams and secrets. Repository destruction may archive
