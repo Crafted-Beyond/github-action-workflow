@@ -44,20 +44,13 @@ repository through its Actions settings.
 The reusable `tofu.yml` workflow supports `destroy` alongside `plan` and
 `apply`. Callers must explicitly expose and pass `destroy`. To use it:
 
-1. Configure the caller repository's GitHub environment with required
-   reviewers and preferably disable administrator bypass. Ensure its plan supports
-   required environment reviewers and the workflow's `GH_TOKEN` can read
-   environment configuration and Actions review history.
-2. Manually run `destroy` from the apply branch. The workflow derives the
+1. Manually run `destroy` from the apply branch. The workflow derives the
    state path from the caller configuration and selected environment.
-3. Review the destroy-plan job summary, then approve the pending environment
-   deployment. The job checks the required-reviewer rule and recorded approval,
-   verifies the state and plan fingerprints, and applies that same saved plan.
-   Missing protection, approval, state, or an API access failure fails closed.
-   If state changes, start a new run. Re-runs of destroy are refused to avoid
-   reusing an earlier approval. Do not have other jobs in the same run target
-   the same environment: review history is scoped to the run and environment,
-   not an individual job.
+2. The workflow shows the destroy plan, then automatically applies that same
+   saved plan after checking its fingerprint and the state fingerprint.
+   **There is no built-in approval pause.** GitHub environment protection
+   rules, if configured independently, still apply. Missing state or changed
+   state fails the run. Start a new run rather than rerunning a failed one.
 
 The saved plan may contain secrets. It is stored for one day as an Actions
 artifact, accessible to people who can read the workflow run. Limit repository

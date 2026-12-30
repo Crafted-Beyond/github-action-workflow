@@ -41,7 +41,7 @@ on:
       action:
         description: >
           plan or apply for normal changes; destroy displays a destroy plan and
-          applies that same plan only after a required environment review.
+          automatically applies that same plan after the plan succeeds, subject to environment rules.
         type: string
         default: apply
       apply_branch:
@@ -57,7 +57,7 @@ on:
         type: string
         default: ""
       environment:
-        description: Environment name, for example dev, test, preprod or prod. Selects a separate state folder (<state_path>/<environment>) and the GitHub environment for the apply job (manual approval).
+        description: Environment name, for example dev, test, preprod or prod. Selects a separate state folder and the GitHub environment for the apply job.
         type: string
         default: ""
     secrets:
@@ -103,7 +103,7 @@ jobs:
                 exit 1
               fi
               if [ "$RUN_ATTEMPT" != 1 ]; then
-                echo "::error::Start a new destroy run; reruns cannot establish a fresh approval."
+                echo "::error::Start a new destroy run to create a fresh plan."
                 exit 1
               fi
               if [ -z "$ENVIRONMENT" ]; then
@@ -214,7 +214,7 @@ jobs:
           echo "plan_sha=$(sha256sum tfplan | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "state_sha=$(sha256sum terraform.tfstate | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
-      - name: Save destroy plan for the approval job
+      - name: Save destroy plan for the apply job
         if: ${{ inputs.action == 'destroy' && steps.plan.outputs.has_changes == 'true' }}
         uses: actions/upload-artifact@v4
         with:
@@ -254,32 +254,6 @@ jobs:
       HAS_KUBECONFIG: ${{ secrets.kubeconfig != '' }}
       STATE_PATH: ${{ format('{0}{1}', inputs.state_path || github.event.repository.name, inputs.environment != '' && format('/{0}', inputs.environment) || '') }}
     steps:
-      - name: Verify required reviewer protection and recorded approval
-        if: ${{ inputs.action == 'destroy' }}
-        shell: bash
-        env:
-          API_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
-          ENVIRONMENT: ${{ inputs.environment }}
-        run: |
-          set -euo pipefail
-          api() {
-            curl --fail --silent --show-error --retry 2 \
-              -H "Authorization: Bearer $API_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" "$1"
-          }
-          encoded=$(jq -rn --arg name "$ENVIRONMENT" '$name | @uri')
-          environment=$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/environments/$encoded")
-          if ! jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' <<< "$environment" > /dev/null; then
-            echo "::error::Destroy requires environment reviewers."
-            exit 1
-          fi
-          reviews=$(api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals")
-          if ! jq -e --arg env "$ENVIRONMENT" 'any(.[]; .state == "approved" and any(.environments[]?; .name == $env))' <<< "$reviews" > /dev/null; then
-            echo "::error::No recorded environment approval found for this run."
-            exit 1
-          fi
-
       - name: Checkout ${{ github.repository }}
         uses: actions/checkout@v4
         with:
@@ -345,20 +319,20 @@ jobs:
           var_file: ${{ inputs.var_file }}
           title: ${{ env.STATE_PATH }}
 
-      - name: Initialize OpenTofu for the reviewed destroy plan
+      - name: Initialize OpenTofu for the saved destroy plan
         if: ${{ inputs.action == 'destroy' }}
         shell: bash
         working-directory: ${{ inputs.working_directory }}
         run: tofu init -input=false -no-color
 
-      - name: Download reviewed destroy plan
+      - name: Download saved destroy plan
         if: ${{ inputs.action == 'destroy' }}
         uses: actions/download-artifact@v4
         with:
           name: destroy-plan-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ inputs.working_directory }}
 
-      - name: Verify reviewed plan and unchanged state
+      - name: Verify saved plan and unchanged state
         if: ${{ inputs.action == 'destroy' }}
         shell: bash
         working-directory: ${{ inputs.working_directory }}
@@ -370,7 +344,7 @@ jobs:
           if [ -z "$PLAN_SHA" ] || [ -z "$STATE_SHA" ] ||
              [ "$(sha256sum tfplan | cut -d ' ' -f 1)" != "$PLAN_SHA" ] ||
              [ "$(sha256sum terraform.tfstate | cut -d ' ' -f 1)" != "$STATE_SHA" ]; then
-            echo "::error::The reviewed plan or state changed; start a new destroy run."
+            echo "::error::The saved plan or state changed; start a new destroy run."
             exit 1
           fi
 
