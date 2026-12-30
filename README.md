@@ -42,15 +42,14 @@ repository through its Actions settings.
 ### Standalone OpenTofu stack destruction
 
 The reusable `tofu.yml` workflow supports `destroy` alongside `plan` and
-`apply`. Callers must explicitly expose and pass `destroy` and
-`destroy_confirmation`. To use it:
+`apply`. Callers must explicitly expose and pass `destroy`. To use it:
 
 1. Configure the caller repository's GitHub environment with required
    reviewers and preferably disable administrator bypass. Ensure its plan supports
    required environment reviewers and the workflow's `GH_TOKEN` can read
    environment configuration and Actions review history.
-2. Manually run `destroy` from the apply branch, entering the **exact** state
-   path including its environment in `destroy_confirmation`.
+2. Manually run `destroy` from the apply branch. The workflow derives the
+   state path from the caller configuration and selected environment.
 3. Review the destroy-plan job summary, then approve the pending environment
    deployment. The job checks the required-reviewer rule and recorded approval,
    verifies the state and plan fingerprints, and applies that same saved plan.

@@ -44,10 +44,6 @@ on:
           applies that same plan only after a required environment review.
         type: string
         default: apply
-      destroy_confirmation:
-        description: For destroy, enter the exact state path including environment.
-        type: string
-        default: ""
       apply_branch:
         description: Branch that environments outside unrestricted_environments must run from.
         type: string
@@ -97,8 +93,6 @@ jobs:
           REF: ${{ github.ref }}
           APPLY_BRANCH: ${{ inputs.apply_branch }}
           ENVIRONMENT: ${{ inputs.environment }}
-          STATE_PATH: ${{ format('{0}{1}', inputs.state_path || github.event.repository.name, inputs.environment != '' && format('/{0}', inputs.environment) || '') }}
-          CONFIRMATION: ${{ inputs.destroy_confirmation }}
         run: |
           set -euo pipefail
           case "$ACTION" in
@@ -114,10 +108,6 @@ jobs:
               fi
               if [ -z "$ENVIRONMENT" ]; then
                 echo "::error::Destroy operations require a named GitHub environment."
-                exit 1
-              fi
-              if [ "$CONFIRMATION" != "$STATE_PATH" ]; then
-                echo "::error::Destroy confirmation must exactly match the state path: $STATE_PATH"
                 exit 1
               fi
               ;;

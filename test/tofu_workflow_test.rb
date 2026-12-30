@@ -17,9 +17,7 @@ class TofuWorkflowTest < Minitest::Test
       "RUN_ATTEMPT" => "1",
       "REF" => "refs/heads/main",
       "APPLY_BRANCH" => "main",
-      "ENVIRONMENT" => "prod",
-      "STATE_PATH" => "example/prod",
-      "CONFIRMATION" => "example/prod"
+      "ENVIRONMENT" => "prod"
     }
   end
 
@@ -32,8 +30,6 @@ class TofuWorkflowTest < Minitest::Test
       [{}, true],
       [{ "ACTION" => "plan", "EVENT_NAME" => "pull_request" }, true],
       [{ "ACTION" => "apply" }, true],
-      [{ "ACTION" => "destroy", "CONFIRMATION" => "wrong" }, false],
-      [{ "ACTION" => "destroy", "CONFIRMATION" => "" }, false],
       [{ "ACTION" => "destroy", "EVENT_NAME" => "pull_request" }, false],
       [{ "ACTION" => "destroy", "EVENT_NAME" => "push" }, false],
       [{ "ACTION" => "destroy", "REF" => "refs/heads/feature" }, false],
@@ -69,6 +65,11 @@ class TofuWorkflowTest < Minitest::Test
     assert apply.fetch("steps").any? { |step| step["uses"]&.start_with?("actions/download-artifact@") }
     assert apply.fetch("steps").any? { |step| step["name"] == "Verify reviewed plan and unchanged state" }
     assert_includes apply.fetch("environment"), "inputs.environment"
+    [plan, apply].each do |job|
+      assert_includes job.fetch("env").fetch("STATE_PATH"), "inputs.state_path"
+      assert_includes job.fetch("env").fetch("STATE_PATH"), "inputs.environment"
+    end
+    refute_includes @validation, "CONFIRMATION"
   end
 
   def test_environment_approval_fails_closed
