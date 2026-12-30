@@ -39,6 +39,44 @@ repository through its Actions settings.
 
 ## Manual Plan / Apply controls
 
+### Standalone OpenTofu stack destruction
+
+The reusable `tofu.yml` workflow supports `destroy-plan` and `destroy` in
+addition to `plan` and `apply`. A caller must explicitly expose and pass these
+choices and `destroy_confirmation`; existing callers are not automatically
+given a destroy button.
+
+1. Manually run `destroy-plan` from the configured apply branch. Review its
+   complete plan and confirm the selected state path and environment. It does
+   not apply changes or push state.
+2. To proceed, manually run `destroy` from that branch and enter the **exact**
+   state path including its environment in `destroy_confirmation`. This plans
+   destruction again, then applies a freshly generated destroy plan in the
+   environment job, subject to that GitHub environment's configured protection
+   rules. Configure required reviewers on the environment if human approval is
+   required; specifying an environment alone does not enable approval.
+
+Both operations require a named environment and an existing state file; pull
+requests and other events cannot invoke them. `destroy` affects the entire
+selected state, not just one resource. Provider lifecycle protections still
+apply. A destroy plan from an earlier run is not saved or enforced, and the
+plan is regenerated **after** environment approval, so it can differ from the
+reviewed plan. Recheck state and changes before proceeding. The Git-backed
+state has no cross-workflow reservation: avoid concurrent changes to the same
+state, including from other workflows or repositories.
+
+The GitHub infrastructure caller targets `github-terraform-resource/prod`;
+it includes repositories, teams and secrets. Repository destruction may archive
+repositories, and managed secrets with `prevent_destroy` can block a destroy.
+The prediction database and FreeLLMAPI callers target their respective `prod`
+states; database destruction can permanently remove data. Back up and verify
+recovery before proceeding. No infrastructure is destroyed by adding these
+controls.
+
+Run the local request-validation and mocked plan checks with
+`ruby test/tofu_workflow_test.rb`. They do not contact providers or destroy
+resources.
+
 Application callers can expose an `action` choice (`plan` or `apply`) under
 `workflow_dispatch` and pass it to `combine-workflow.yml`. New manual UI/API
 runs default to `plan`; the reusable input defaults to `apply` for compatibility

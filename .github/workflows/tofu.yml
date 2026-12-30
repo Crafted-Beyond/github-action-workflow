@@ -40,10 +40,14 @@ on:
         default: true
       action:
         description: >
-          plan = run Terraform Plan only, never apply. apply = run Terraform Plan, then Terraform Apply
-          (still limited to apply_branch, or unrestricted_environments).
+          plan or apply for normal changes; destroy-plan previews destruction;
+          destroy plans and applies destruction after environment protection rules.
         type: string
         default: apply
+      destroy_confirmation:
+        description: For destroy, enter the exact state path including environment.
+        type: string
+        default: ""
       apply_branch:
         description: Branch that environments outside unrestricted_environments must run from.
         type: string
@@ -79,8 +83,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-request:
+    name: Validate OpenTofu request
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Validate operation and destruction safeguards
+        shell: bash
+        env:
+          ACTION: ${{ inputs.action }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          APPLY_BRANCH: ${{ inputs.apply_branch }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          STATE_PATH: ${{ format('{0}{1}', inputs.state_path || github.event.repository.name, inputs.environment != '' && format('/{0}', inputs.environment) || '') }}
+          CONFIRMATION: ${{ inputs.destroy_confirmation }}
+        run: |
+          set -euo pipefail
+          case "$ACTION" in
+            plan|apply) ;;
+            destroy-plan|destroy)
+              if [ "$EVENT_NAME" != workflow_dispatch ] || [ "$REF" != "refs/heads/$APPLY_BRANCH" ]; then
+                echo "::error::Destroy operations require manual dispatch from the apply branch."
+                exit 1
+              fi
+              if [ -z "$ENVIRONMENT" ]; then
+                echo "::error::Destroy operations require a named GitHub environment."
+                exit 1
+              fi
+              if [ "$ACTION" = destroy ] && [ "$CONFIRMATION" != "$STATE_PATH" ]; then
+                echo "::error::Destroy confirmation must exactly match the state path: $STATE_PATH"
+                exit 1
+              fi
+              ;;
+            *) echo "::error::Invalid OpenTofu action: $ACTION"; exit 1 ;;
+          esac
+
   plan:
-    name: Terraform Plan (${{ inputs.environment || 'default' }})
+    name: ${{ startsWith(inputs.action, 'destroy') && 'Terraform Destroy Plan' || 'Terraform Plan' }} (${{ inputs.environment || 'default' }})
+    needs: validate-request
     # Pull requests from forks never receive secrets, so they are skipped.
     # Environments in unrestricted_environments (dev) run from any branch. Every other environment runs only from
     # apply_branch (main), or on pull requests that target it (plan only).
@@ -140,6 +181,7 @@ jobs:
           working_directory: ${{ inputs.working_directory }}
 
       - name: Terraform State Pull (${{ env.STATE_PATH }})
+        id: state
         uses: Crafted-Beyond/github-action-workflow/.github/actions/state-pull@main
         with:
           repository: ${{ inputs.state_repository }}
@@ -149,6 +191,13 @@ jobs:
           working_directory: ${{ inputs.working_directory }}
           persist_credentials: "false"
 
+      - name: Require existing state for destruction
+        if: ${{ startsWith(inputs.action, 'destroy') && steps.state.outputs.state_exists != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::Cannot plan destruction: no state exists at $STATE_PATH."
+          exit 1
+
       - name: Terraform Plan (${{ env.STATE_PATH }})
         id: plan
         uses: Crafted-Beyond/github-action-workflow/.github/actions/tofu-plan@main
@@ -156,6 +205,7 @@ jobs:
           working_directory: ${{ inputs.working_directory }}
           var_file: ${{ inputs.var_file }}
           title: ${{ env.STATE_PATH }}
+          destroy: ${{ startsWith(inputs.action, 'destroy') && 'true' || 'false' }}
 
       - name: Post Terraform Plan to Pull Request
         if: ${{ !cancelled() && github.event_name == 'pull_request' && inputs.comment_on_pr && steps.plan.outputs.summary_file != '' }}
@@ -176,9 +226,9 @@ jobs:
           working_directory: ${{ inputs.working_directory }}
 
   apply:
-    name: Terraform Apply (${{ inputs.environment || 'default' }})
+    name: ${{ inputs.action == 'destroy' && 'Terraform Destroy' || 'Terraform Apply' }} (${{ inputs.environment || 'default' }})
     needs: plan
-    if: ${{ inputs.action == 'apply' && github.event_name != 'pull_request' && (contains(format(',{0},', inputs.unrestricted_environments), format(',{0},', inputs.environment)) || github.ref == format('refs/heads/{0}', inputs.apply_branch)) && needs.plan.outputs.has_changes == 'true' }}
+    if: ${{ (inputs.action == 'apply' || inputs.action == 'destroy') && github.event_name != 'pull_request' && (contains(format(',{0},', inputs.unrestricted_environments), format(',{0},', inputs.environment)) || github.ref == format('refs/heads/{0}', inputs.apply_branch)) && needs.plan.outputs.has_changes == 'true' }}
     runs-on: ${{ fromJSON(inputs.runs_on) }}
     environment: ${{ inputs.environment }}
     permissions:
@@ -227,6 +277,7 @@ jobs:
           working_directory: ${{ inputs.working_directory }}
 
       - name: Terraform State Pull (${{ env.STATE_PATH }})
+        id: state
         uses: Crafted-Beyond/github-action-workflow/.github/actions/state-pull@main
         with:
           repository: ${{ inputs.state_repository }}
@@ -235,6 +286,13 @@ jobs:
           state_path: ${{ env.STATE_PATH }}
           working_directory: ${{ inputs.working_directory }}
 
+      - name: Require existing state for destruction
+        if: ${{ inputs.action == 'destroy' && steps.state.outputs.state_exists != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::Cannot destroy: no state exists at $STATE_PATH."
+          exit 1
+
       # Applying a fresh plan, so the apply always matches the current state and code.
       - name: Terraform Plan (fresh, from current state)
         uses: Crafted-Beyond/github-action-workflow/.github/actions/tofu-plan@main
@@ -242,6 +300,7 @@ jobs:
           working_directory: ${{ inputs.working_directory }}
           var_file: ${{ inputs.var_file }}
           title: ${{ env.STATE_PATH }}
+          destroy: ${{ inputs.action == 'destroy' && 'true' || 'false' }}
 
       - name: Terraform Apply (${{ env.STATE_PATH }})
         uses: Crafted-Beyond/github-action-workflow/.github/actions/tofu-apply@main
@@ -251,7 +310,7 @@ jobs:
 
       # Also runs after a failed apply so a partially applied state is not lost.
       - name: Terraform State Push (${{ env.STATE_PATH }})
-        if: ${{ always() }}
+        if: ${{ always() && steps.state.outcome == 'success' }}
         uses: Crafted-Beyond/github-action-workflow/.github/actions/state-push@main
         with:
           state_path: ${{ env.STATE_PATH }}
